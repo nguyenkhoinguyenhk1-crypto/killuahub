@@ -1,11 +1,10 @@
 -- ============================================================================
---  KILLUA HUB v3.0  |  UMI CLIENT EDITION  |  BLOX FRUITS
---  Standalone UI (zero external UI deps) + Lightning FX
---  Anti-Ban Multi-Layer + Anti-Leak / Anti-Dump / Panic Key
---  Hotkeys: RightShift = Ẩn/Hiện Menu | Delete = Panic (tắt & xoá sạch)
+--  KILLUA HUB v4.0  |  MARU-INSPIRED UI + KILLUA TWIST
+--  BLOX FRUITS  |  UMI CLIENT EDITION
+--  Draggable Circular Killua Button + Lightning FX + Anti-Ban + Anti-Leak
+--  RightShift: Toggle Menu  |  Delete: PANIC
 -- ============================================================================
 
---// 1. XÁC ĐỊNH MÔI TRƯỜNG & THREAD IDENTITY (chống quét cơ bản)
 pcall(function()
     if setthreadidentity then setthreadidentity(8) end
     if setidentity then setidentity(8) end
@@ -18,11 +17,10 @@ local TweenService      = game:GetService("TweenService")
 local UserInputService  = game:GetService("UserInputService")
 local CoreGui           = game:GetService("CoreGui")
 local VirtualUser       = game:GetService("VirtualUser")
-local HttpService       = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
 
---// 2. BẢNG MÃ XOR NHẸ — CHỐNG LỘ CHUỖI NHẠY CẢM KHI DUMP BỘ NHỚ
+--// XOR string helper (anti plain-text dump)
 local function _x(s, k)
     local out = {}
     for i = 1, #s do
@@ -30,75 +28,33 @@ local function _x(s, k)
     end
     return table.concat(out)
 end
--- Giải mã tên remote khi chạy (không lưu chuỗi gốc dạng plain text)
-local R_REMOTES = _x("\214\167\174\175\162\163\166\177") -- "Remotes"
-local R_COMMF   = _x("\204\191\195\195\204\197")         -- "CommF_"
-local R_PANIC   = _x("\210\168\161\168\173")               -- "Panic"
+local R_REMOTES = _x("\214\167\174\175\162\163\166\177")
+local R_COMMF   = _x("\204\191\195\195\204\197")
 
---// 3. CẤU HÌNH HỆ THỐNG & CHỐNG BAN
+--// CONFIG
 local Config = {
-    -- Farm
-    AutoFarm = false,
-    AutoFarmNearest = false,
-    AutoQuest = false,
-    AutoAttack = true,
-    KillAura = false,
-    FarmRadius = 120,
-    AttackRange = 55,
-    FastTP = true,
-    -- Fruit
-    AutoFruit = false,
-    FruitSniper = false,
-    FruitESP = false,
-    AutoBuyFruit = false,
-    RandomGacha = false,
-    -- Raid
-    AutoRaid = false,
-    MultiRaid = false,
-    RaidAwaken = false,
-    -- Sea / Race
-    RaceV4 = false,
-    Mirage = false,
-    Leviathan = false,
-    Prehistoric = false,
-    AutoSecondSea = false,
-    AutoThirdSea = false,
-    -- Events
-    AutoChristmas = false,
-    AutoCandy = false,
-    AutoPresent = false,
-    AutoKrampus = false,
-    -- Player / ESP
-    PlayerESP = false,
-    AutoBounty = false,
-    Aimbot = false,
-    -- Misc
-    Noclip = false,
-    WalkWater = false,
-    SpeedBoost = false,
-    SuperJump = false,
-    AutoKen = false,
-    AutoBuso = false,
-    AntiAFK = true,
-    FPSLimit = 0,
-    -- Anti-Ban & Anti-Leak
-    AntiBan = true,
-    SafeDelay = true,
-    AdminAlert = true,
-    AntiLeak = true,
-    HideOnScreenshot = true,
+    AutoFarm = false, AutoFarmNearest = false, AutoQuest = false,
+    AutoAttack = true, KillAura = false,
+    FarmRadius = 120, AttackRange = 55, FastTP = true,
+    AutoFruit = false, FruitSniper = false, FruitESP = false,
+    AutoBuyFruit = false, RandomGacha = false,
+    AutoRaid = false, MultiRaid = false, RaidAwaken = false,
+    RaceV4 = false, Mirage = false, Leviathan = false, Prehistoric = false,
+    AutoSecondSea = false, AutoThirdSea = false,
+    AutoChristmas = false, AutoCandy = false, AutoPresent = false, AutoKrampus = false,
+    PlayerESP = false, AutoBounty = false, Aimbot = false,
+    Noclip = false, WalkWater = false, SpeedBoost = false, SuperJump = false,
+    AutoKen = false, AutoBuso = false, AntiAFK = true, FPSLimit = 0,
+    AntiBan = true, SafeDelay = true, AdminAlert = true,
+    AntiLeak = true, HideOnScreenshot = true,
     Language = "vi",
 }
 
 local STOPPED = false
 local Connections = {}
+local function addConn(c) table.insert(Connections, c); return c end
 
-local function addConn(c)
-    table.insert(Connections, c)
-    return c
-end
-
---// 4. HÀM BẢO VỆ GUI (CHỐNG LỘ / CHỐNG SCAN CORE_GUI)
+--// SAFE GUI PARENT + PROTECT GUI
 local function getSafeGuiParent()
     local parent = CoreGui
     pcall(function()
@@ -117,7 +73,7 @@ local function protectGui(gui)
     end)
 end
 
---// 5. BẢO VỆ / KIỂM TRA ADMIN-MOD TRONG SERVER (ANTI-BAN)
+--// ANTI-BAN HELPERS
 local isHighRiskServer = false
 local function checkServerAdmins()
     if not Config.AntiBan or not Config.AdminAlert then return false end
@@ -133,22 +89,17 @@ local function checkServerAdmins()
     return false
 end
 
---// 6. LẤY REMOTE AN TOÀN (KHÔNG TREO SCRIPT)
 local Remotes = ReplicatedStorage:FindFirstChild(R_REMOTES)
 local CommF   = Remotes and Remotes:FindFirstChild(R_COMMF)
 
---// 7. HELPERS GAME + JITTER CHỐNG PHÁT HIỆN
 local function jitter(minV, maxV)
     return math.random() * ((maxV or 0.2) - (minV or 0.08)) + (minV or 0.08)
 end
-
 local function getChar() return LP.Character end
-
 local function getHRP()
     local c = getChar()
     return c and c:FindFirstChild("HumanoidRootPart")
 end
-
 local function getHum()
     local c = getChar()
     return c and c:FindFirstChildOfClass("Humanoid")
@@ -158,7 +109,6 @@ local function safeTP(pos)
     if STOPPED then return end
     local hrp = getHRP()
     if not hrp then return end
-    -- Jitter nhẹ toạ độ để tránh mẫu chuyển động tĩnh bị anti-cheat gắn cờ
     local jx = math.random(-2, 2) * 0.15
     local jy = math.random(-1, 1) * 0.1
     local target = pos + Vector3.new(jx, 3 + jy, 0)
@@ -200,9 +150,7 @@ local function doAttack(target)
     if tool then
         local remote = tool:FindFirstChild("Remote") or tool:FindFirstChild("AttackRemote")
         if remote and remote:IsA("RemoteEvent") then
-            pcall(function()
-                remote:FireServer("Attack", target and target.HumanoidRootPart)
-            end)
+            pcall(function() remote:FireServer("Attack", target and target.HumanoidRootPart) end)
         end
     end
     pcall(function()
@@ -235,32 +183,31 @@ local function startQuest()
     end)
 end
 
---// 8. HIỆU ỨNG TIA SÉT KILLUA
+--// SAFE GUI PARENT
 local SafeParent = getSafeGuiParent()
 
+--// LIGHTNING FX LAYER
 local LightningGui = Instance.new("ScreenGui")
-LightningGui.Name = _x("\216\171\177\177\176\173\162\160\203\168\171\169\168\182\168\165\164\162\169") -- random hash name
+LightningGui.Name = _x("\216\171\177\177\176\173\162\160\203\168\171\169\168\182\168\165\164\162\169")
 LightningGui.ResetOnSpawn = false
 LightningGui.IgnoreGuiInset = true
-LightningGui.DisplayOrder = 999
-LightningGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+LightningGui.DisplayOrder = 998
 protectGui(LightningGui)
 LightningGui.Parent = SafeParent
 
 local LightningLayer = Instance.new("Frame", LightningGui)
 LightningLayer.Size = UDim2.new(1, 0, 1, 0)
 LightningLayer.BackgroundTransparency = 1
-LightningLayer.ZIndex = 1
 LightningLayer.Active = false
 
 local function spawnLightning()
     if STOPPED then return end
     local segments = math.random(7, 11)
-    local x = math.random(15, 85) / 100
+    local x = math.random(10, 90) / 100
     local y = -0.2
     local lastX = x
     for _ = 1, segments do
-        local segHeight = math.random(55, 90)
+        local segHeight = math.random(55, 95)
         local seg = Instance.new("Frame", LightningLayer)
         seg.AnchorPoint = Vector2.new(0.5, 0)
         seg.Position = UDim2.new(lastX, 0, y, 0)
@@ -280,9 +227,7 @@ local function spawnLightning()
 
         TweenService:Create(seg, TweenInfo.new(0.24), {BackgroundTransparency = 1}):Play()
         TweenService:Create(stroke, TweenInfo.new(0.24), {Transparency = 1}):Play()
-        task.delay(0.28, function()
-            if seg and seg.Parent then seg:Destroy() end
-        end)
+        task.delay(0.28, function() if seg and seg.Parent then seg:Destroy() end end)
     end
 end
 
@@ -293,66 +238,72 @@ task.spawn(function()
     end
 end)
 
---// 9. ĐA NGÔN NGỮ
+--// TRANSLATIONS
 local Lang = {
     vi = {
-        title = "KILLUA HUB v3.0", sub = "UMI EDITION • ANTI-BAN",
-        farm = "Farm", quest = "Quest", fruit = "Fruit", raid = "Raid",
-        shop = "Shop", tp = "Teleport", sea = "Sea & Race", events = "Events",
-        player = "Player & ESP", misc = "Misc", settings = "Cài đặt",
-        autoFarm = "Auto Farm Level", autoFarmNearest = "Auto Farm Gần Nhất",
-        autoQuest = "Auto Quest", autoAttack = "Auto Attack", killAura = "Kill Aura",
-        farmRadius = "Bán kính Farm", attackRange = "Tầm Đánh", fastTP = "TP Tức Thời",
-        autoFruit = "Auto Thu Hoạch Trái", fruitSniper = "Fruit Sniper (ESP+TP)",
-        fruitESP = "Fruit ESP", autoBuyFruit = "Auto Mua Trái Chưa Có",
-        autoRaid = "Auto Raid", multiRaid = "Multi Raid", raidAwaken = "Raid Awaken",
-        playerESP = "Player ESP", autoBounty = "Auto Bounty", aimbot = "Aimbot Smooth",
-        autoChristmas = "Auto Christmas Event", autoCandy = "Auto Candy",
-        autoPresent = "Auto Present", autoKrampus = "Auto Krampus",
-        raceV4 = "Auto Race V4", mirage = "Auto Mirage", leviathan = "Auto Leviathan",
-        prehistoric = "Auto Prehistoric", secondSea = "Auto Sea 2 (Lv700)", thirdSea = "Auto Sea 3 (Lv1500)",
-        noclip = "Noclip", walkWater = "Đi Trên Nước", speedBoost = "Tăng Tốc Độ",
-        superJump = "Nhảy Cao", autoKen = "Auto Ken", autoBuso = "Auto Buso",
-        antiAFK = "Anti-AFK", antiBan = "Anti-Ban Thông Minh", safeDelay = "Delay An Toàn (Jitter)",
-        adminAlert = "Cảnh Báo Có Admin/Mod", antiLeak = "Chống Lộ Script (Anti-Leak)",
-        hideShot = "Tự Ẩn Khi Bị Chụp Màn Hình", panic = "PANIC (Xoá Dấu Vết)",
-        fps = "Giới Hạn FPS", lang = "Ngôn Ngữ / Language",
-        btnStartQuest = "Nhận Quest Ngay", btnReroll = "Reroll Race",
-        btnReset = "Reset Stats", btnPanic = "PANIC — TẮT KHẨN CẤP",
+        title="KILLUA HUB v4.0", sub="MARU EDITION • KILLUA TWIST",
+        farm="Farm", quest="Quest", fruit="Fruit", raid="Raid", shop="Shop",
+        tp="Teleport", sea="Sea & Race", events="Events", player="Player & ESP",
+        misc="Misc", settings="Cài đặt",
+        autoFarm="Auto Farm Level", autoFarmNearest="Auto Farm Gần Nhất",
+        autoQuest="Auto Quest", autoAttack="Auto Attack", killAura="Kill Aura",
+        farmRadius="Bán kính Farm", attackRange="Tầm Đánh", fastTP="TP Tức Thời",
+        autoFruit="Auto Thu Hoạch Trái", fruitSniper="Fruit Sniper (ESP+TP)",
+        fruitESP="Fruit ESP", autoBuyFruit="Auto Mua Trái Chưa Có",
+        randomGacha="Auto Random Gacha",
+        autoRaid="Auto Raid", multiRaid="Multi Raid", raidAwaken="Raid Awaken",
+        playerESP="Player ESP", autoBounty="Auto Bounty", aimbot="Aimbot Smooth",
+        autoChristmas="Auto Christmas Event", autoCandy="Auto Candy",
+        autoPresent="Auto Present", autoKrampus="Auto Krampus",
+        raceV4="Auto Race V4", mirage="Auto Mirage", leviathan="Auto Leviathan",
+        prehistoric="Auto Prehistoric", secondSea="Auto Sea 2 (Lv700)", thirdSea="Auto Sea 3 (Lv1500)",
+        noclip="Noclip", walkWater="Đi Trên Nước", speedBoost="Tăng Tốc Độ",
+        superJump="Nhảy Cao", autoKen="Auto Ken", autoBuso="Auto Buso",
+        antiAFK="Anti-AFK", antiBan="Anti-Ban Thông Minh", safeDelay="Delay An Toàn (Jitter)",
+        adminAlert="Cảnh Báo Có Admin/Mod", antiLeak="Chống Lộ Script (Anti-Leak)",
+        hideShot="Tự Ẩn Khi Chụp Màn Hình", panic="PANIC (Xoá Dấu Vết)",
+        fps="Giới Hạn FPS", lang="Ngôn Ngữ / Language",
+        btnStartQuest="Nhận Quest Ngay", btnReroll="Reroll Race",
+        btnReset="Reset Stats", btnPanic="PANIC — TẮT KHẨN CẤP",
+        panelAntiBan="ANTI-BAN & ANTI-LEAK",
+        panelRange="PHẠM VI HOẠT ĐỘNG",
+        panelMisc="TIỆN ÍCH NHÂN VẬT",
+        panelSettings="CÀI ĐẶT HỆ THỐNG",
     },
     en = {
-        title = "KILLUA HUB v3.0", sub = "UMI EDITION • ANTI-BAN",
-        farm = "Farm", quest = "Quest", fruit = "Fruit", raid = "Raid",
-        shop = "Shop", tp = "Teleport", sea = "Sea & Race", events = "Events",
-        player = "Player & ESP", misc = "Misc", settings = "Settings",
-        autoFarm = "Auto Farm Level", autoFarmNearest = "Auto Farm Nearest",
-        autoQuest = "Auto Quest", autoAttack = "Auto Attack", killAura = "Kill Aura",
-        farmRadius = "Farm Radius", attackRange = "Attack Range", fastTP = "Instant TP",
-        autoFruit = "Auto Collect Fruit", fruitSniper = "Fruit Sniper (ESP+TP)",
-        fruitESP = "Fruit ESP", autoBuyFruit = "Auto Buy Unowned Fruit",
-        autoRaid = "Auto Raid", multiRaid = "Multi Raid", raidAwaken = "Raid Awaken",
-        playerESP = "Player ESP", autoBounty = "Auto Bounty", aimbot = "Smooth Aimbot",
-        autoChristmas = "Auto Christmas Event", autoCandy = "Auto Candy",
-        autoPresent = "Auto Present", autoKrampus = "Auto Krampus",
-        raceV4 = "Auto Race V4", mirage = "Auto Mirage", leviathan = "Auto Leviathan",
-        prehistoric = "Auto Prehistoric", secondSea = "Auto Sea 2 (Lv700)", thirdSea = "Auto Sea 3 (Lv1500)",
-        noclip = "Noclip", walkWater = "Walk on Water", speedBoost = "Speed Boost",
-        superJump = "Super Jump", autoKen = "Auto Ken", autoBuso = "Auto Buso",
-        antiAFK = "Anti-AFK", antiBan = "Smart Anti-Ban", safeDelay = "Safe Delay (Jitter)",
-        adminAlert = "Admin/Mod Alert", antiLeak = "Anti-Leak Protection",
-        hideShot = "Hide on Screenshot", panic = "PANIC (Wipe Traces)",
-        fps = "FPS Limit", lang = "Language",
-        btnStartQuest = "Start Quest Now", btnReroll = "Reroll Race",
-        btnReset = "Reset Stats", btnPanic = "PANIC — EMERGENCY STOP",
+        title="KILLUA HUB v4.0", sub="MARU EDITION • KILLUA TWIST",
+        farm="Farm", quest="Quest", fruit="Fruit", raid="Raid", shop="Shop",
+        tp="Teleport", sea="Sea & Race", events="Events", player="Player & ESP",
+        misc="Misc", settings="Settings",
+        autoFarm="Auto Farm Level", autoFarmNearest="Auto Farm Nearest",
+        autoQuest="Auto Quest", autoAttack="Auto Attack", killAura="Kill Aura",
+        farmRadius="Farm Radius", attackRange="Attack Range", fastTP="Instant TP",
+        autoFruit="Auto Collect Fruit", fruitSniper="Fruit Sniper (ESP+TP)",
+        fruitESP="Fruit ESP", autoBuyFruit="Auto Buy Unowned Fruit",
+        randomGacha="Auto Random Gacha",
+        autoRaid="Auto Raid", multiRaid="Multi Raid", raidAwaken="Raid Awaken",
+        playerESP="Player ESP", autoBounty="Auto Bounty", aimbot="Smooth Aimbot",
+        autoChristmas="Auto Christmas Event", autoCandy="Auto Candy",
+        autoPresent="Auto Present", autoKrampus="Auto Krampus",
+        raceV4="Auto Race V4", mirage="Auto Mirage", leviathan="Auto Leviathan",
+        prehistoric="Auto Prehistoric", secondSea="Auto Sea 2 (Lv700)", thirdSea="Auto Sea 3 (Lv1500)",
+        noclip="Noclip", walkWater="Walk on Water", speedBoost="Speed Boost",
+        superJump="Super Jump", autoKen="Auto Ken", autoBuso="Auto Buso",
+        antiAFK="Anti-AFK", antiBan="Smart Anti-Ban", safeDelay="Safe Delay (Jitter)",
+        adminAlert="Admin/Mod Alert", antiLeak="Anti-Leak Protection",
+        hideShot="Hide on Screenshot", panic="PANIC (Wipe Traces)",
+        fps="FPS Limit", lang="Language",
+        btnStartQuest="Start Quest Now", btnReroll="Reroll Race",
+        btnReset="Reset Stats", btnPanic="PANIC — EMERGENCY STOP",
+        panelAntiBan="ANTI-BAN & ANTI-LEAK",
+        panelRange="RANGE SETTINGS",
+        panelMisc="PLAYER UTILITIES",
+        panelSettings="SYSTEM SETTINGS",
     }
 }
+local function T(k) local l = Lang[Config.Language] or Lang.vi; return l[k] or Lang.en[k] or k end
 
-local function T(k)
-    local l = Lang[Config.Language] or Lang.vi
-    return l[k] or Lang.en[k] or k
-end
-
---// 10. DỰNG GIAO DIỆN TỰ CHỨA (STANDALONE UI)
+--// MAIN UI (MARU-STYLE + KILLUA TWIST)
 local MainGui = Instance.new("ScreenGui")
 MainGui.Name = "KilluaHubUI"
 MainGui.ResetOnSpawn = false
@@ -361,75 +312,124 @@ MainGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 protectGui(MainGui)
 MainGui.Parent = SafeParent
 
--- Viền phát sáng + khung chính
+local ACCENT1 = Color3.fromRGB(0, 235, 255)    -- electric cyan
+local ACCENT2 = Color3.fromRGB(138, 60, 255)   -- electric purple
+local BG_MAIN = Color3.fromRGB(9, 12, 20)
+local BG_SIDE = Color3.fromRGB(13, 17, 28)
+local BG_CARD = Color3.fromRGB(18, 23, 38)
+local TEXT_MAIN = Color3.fromRGB(230, 240, 255)
+local TEXT_DIM = Color3.fromRGB(125, 145, 175)
+
+-- Root Window
 local Root = Instance.new("Frame", MainGui)
 Root.Name = "Root"
-Root.Size = UDim2.new(0, 680, 0, 440)
-Root.Position = UDim2.new(0.5, -340, 0.5, -220)
-Root.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+Root.Size = UDim2.new(0, 720, 0, 470)
+Root.Position = UDim2.new(0.5, -360, 0.5, -235)
+Root.BackgroundColor3 = BG_MAIN
 Root.BorderSizePixel = 0
 Root.ClipsDescendants = true
 
 local RootCorner = Instance.new("UICorner", Root)
-RootCorner.CornerRadius = UDim.new(0, 10)
+RootCorner.CornerRadius = UDim.new(0, 16)
 
 local RootStroke = Instance.new("UIStroke", Root)
 RootStroke.Thickness = 1.8
-RootStroke.Color = Color3.fromRGB(90, 210, 255)
-RootStroke.Transparency = 0.15
+RootStroke.Color = Color3.fromRGB(255, 255, 255)
+local StrokeGrad = Instance.new("UIGradient", RootStroke)
+StrokeGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, ACCENT1),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(90, 160, 255)),
+    ColorSequenceKeypoint.new(1, ACCENT2),
+})
 
--- Thanh tiêu đề (kéo thả)
-local TitleBar = Instance.new("Frame", Root)
-TitleBar.Size = UDim2.new(1, 0, 0, 42)
-TitleBar.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
-TitleBar.BorderSizePixel = 0
+-- Subtle inner glow top bar
+local TopGlow = Instance.new("Frame", Root)
+TopGlow.Size = UDim2.new(1, 0, 0, 3)
+TopGlow.BackgroundColor3 = ACCENT1
+TopGlow.BorderSizePixel = 0
+local TopGlowGrad = Instance.new("UIGradient", TopGlow)
+TopGlowGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, ACCENT1),
+    ColorSequenceKeypoint.new(0.5, ACCENT2),
+    ColorSequenceKeypoint.new(1, ACCENT1),
+})
 
-local TitleLabel = Instance.new("TextLabel", TitleBar)
-TitleLabel.Position = UDim2.new(0, 16, 0, 4)
-TitleLabel.Size = UDim2.new(0, 260, 0, 20)
+-- Header
+local Header = Instance.new("Frame", Root)
+Header.Size = UDim2.new(1, 0, 0, 54)
+Header.BackgroundColor3 = Color3.fromRGB(12, 16, 27)
+Header.BorderSizePixel = 0
+
+local LogoBolt = Instance.new("TextLabel", Header)
+LogoBolt.Position = UDim2.new(0, 14, 0, 11)
+LogoBolt.Size = UDim2.new(0, 32, 0, 32)
+LogoBolt.BackgroundColor3 = Color3.fromRGB(20, 28, 46)
+LogoBolt.Text = "⚡"
+LogoBolt.TextColor3 = ACCENT1
+LogoBolt.Font = Enum.Font.GothamBold
+LogoBolt.TextSize = 18
+Instance.new("UICorner", LogoBolt).CornerRadius = UDim.new(0, 8)
+
+local TitleLabel = Instance.new("TextLabel", Header)
+TitleLabel.Position = UDim2.new(0, 52, 0, 8)
+TitleLabel.Size = UDim2.new(0, 300, 0, 22)
 TitleLabel.BackgroundTransparency = 1
 TitleLabel.Text = T("title")
-TitleLabel.TextColor3 = Color3.fromRGB(140, 240, 255)
+TitleLabel.TextColor3 = Color3.fromRGB(235, 245, 255)
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextSize = 15
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 
-local SubLabel = Instance.new("TextLabel", TitleBar)
-SubLabel.Position = UDim2.new(0, 16, 0, 23)
-SubLabel.Size = UDim2.new(0, 260, 0, 14)
+local SubLabel = Instance.new("TextLabel", Header)
+SubLabel.Position = UDim2.new(0, 52, 0, 28)
+SubLabel.Size = UDim2.new(0, 300, 0, 16)
 SubLabel.BackgroundTransparency = 1
 SubLabel.Text = T("sub")
-SubLabel.TextColor3 = Color3.fromRGB(130, 150, 180)
+SubLabel.TextColor3 = ACCENT1
 SubLabel.Font = Enum.Font.Gotham
 SubLabel.TextSize = 10
 SubLabel.TextXAlignment = Enum.TextXAlignment.Left
 
--- Nút thu nhỏ / đóng
-local MinBtn = Instance.new("TextButton", TitleBar)
+-- Status pill in header
+local StatusPill = Instance.new("Frame", Header)
+StatusPill.AnchorPoint = Vector2.new(1, 0.5)
+StatusPill.Position = UDim2.new(1, -86, 0.5, 0)
+StatusPill.Size = UDim2.new(0, 88, 0, 22)
+StatusPill.BackgroundColor3 = Color3.fromRGB(20, 30, 48)
+Instance.new("UICorner", StatusPill).CornerRadius = UDim.new(1, 0)
+local StatusText = Instance.new("TextLabel", StatusPill)
+StatusText.Size = UDim2.new(1, 0, 1, 0)
+StatusText.BackgroundTransparency = 1
+StatusText.Text = "UMI • SAFE"
+StatusText.TextColor3 = ACCENT1
+StatusText.Font = Enum.Font.GothamBold
+StatusText.TextSize = 9
+
+local MinBtn = Instance.new("TextButton", Header)
 MinBtn.AnchorPoint = Vector2.new(1, 0.5)
-MinBtn.Position = UDim2.new(1, -42, 0.5, 0)
+MinBtn.Position = UDim2.new(1, -46, 0.5, 0)
 MinBtn.Size = UDim2.new(0, 28, 0, 28)
-MinBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 70)
+MinBtn.BackgroundColor3 = Color3.fromRGB(24, 32, 50)
 MinBtn.Text = "—"
-MinBtn.TextColor3 = Color3.fromRGB(220, 230, 255)
+MinBtn.TextColor3 = TEXT_MAIN
 MinBtn.Font = Enum.Font.GothamBold
 MinBtn.TextSize = 14
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 8)
 
-local CloseBtn = Instance.new("TextButton", TitleBar)
+local CloseBtn = Instance.new("TextButton", Header)
 CloseBtn.AnchorPoint = Vector2.new(1, 0.5)
-CloseBtn.Position = UDim2.new(1, -8, 0.5, 0)
+CloseBtn.Position = UDim2.new(1, -10, 0.5, 0)
 CloseBtn.Size = UDim2.new(0, 28, 0, 28)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(110, 35, 45)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(140, 30, 45)
 CloseBtn.Text = "×"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
+CloseBtn.TextColor3 = Color3.fromRGB(255, 230, 230)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 16
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
 
--- Kéo thả cửa sổ
+-- Window Dragging
 local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
-addConn(TitleBar.InputBegan:Connect(function(input)
+addConn(Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
@@ -439,7 +439,7 @@ addConn(TitleBar.InputBegan:Connect(function(input)
         end)
     end
 end))
-addConn(TitleBar.InputChanged:Connect(function(input)
+addConn(Header.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
         dragInput = input
     end
@@ -451,128 +451,228 @@ addConn(UserInputService.InputChanged:Connect(function(input)
     end
 end))
 
--- Sidebar 11 tab
+-- Sidebar
 local Sidebar = Instance.new("Frame", Root)
-Sidebar.Position = UDim2.new(0, 0, 0, 42)
-Sidebar.Size = UDim2.new(0, 150, 1, -42)
-Sidebar.BackgroundColor3 = Color3.fromRGB(19, 22, 32)
+Sidebar.Position = UDim2.new(0, 8, 0, 60)
+Sidebar.Size = UDim2.new(0, 152, 1, -68)
+Sidebar.BackgroundColor3 = BG_SIDE
 Sidebar.BorderSizePixel = 0
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 12)
 
+local SideScroll = Instance.new("ScrollingFrame", Sidebar)
+SideScroll.Size = UDim2.new(1, 0, 1, 0)
+SideScroll.BackgroundTransparency = 1
+SideScroll.BorderSizePixel = 0
+SideScroll.ScrollBarThickness = 0
+SideScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SideScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+local SideLayout = Instance.new("UIListLayout", SideScroll)
+SideLayout.Padding = UDim.new(0, 5)
+SideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local SidePad = Instance.new("UIPadding", SideScroll)
+SidePad.PaddingTop = UDim.new(0, 8)
+SidePad.PaddingLeft = UDim.new(0, 8)
+SidePad.PaddingRight = UDim.new(0, 8)
+SidePad.PaddingBottom = UDim.new(0, 8)
+
+-- Content Area
 local Content = Instance.new("Frame", Root)
-Content.Position = UDim2.new(0, 150, 0, 42)
-Content.Size = UDim2.new(1, -150, 1, -42)
-Content.BackgroundTransparency = 1
+Content.Position = UDim2.new(0, 168, 0, 60)
+Content.Size = UDim2.new(1, -176, 1, -68)
+Content.BackgroundColor3 = Color3.fromRGB(11, 15, 25)
+Content.BorderSizePixel = 0
+Instance.new("UICorner", Content).CornerRadius = UDim.new(0, 12)
 
 local Pages = {}
-local PageNames = {
+local SideBtns = {}
+local PageDefs = {
     {"farm", T("farm")}, {"quest", T("quest")}, {"fruit", T("fruit")},
     {"raid", T("raid")}, {"shop", T("shop")}, {"tp", T("tp")},
     {"sea", T("sea")}, {"events", T("events")}, {"player", T("player")},
-    {"misc", T("misc")}, {"settings", T("settings")}
+    {"misc", T("misc")}, {"settings", T("settings")},
 }
 
-local tabY = 8
-for i, pair in ipairs(PageNames) do
-    local key, label = pair[1], pair[2]
-    local btn = Instance.new("TextButton", Sidebar)
-    btn.Position = UDim2.new(0, 8, 0, tabY)
-    btn.Size = UDim2.new(1, -16, 0, 30)
-    btn.BackgroundColor3 = Color3.fromRGB(26, 31, 44)
-    btn.Text = label
-    btn.TextColor3 = Color3.fromRGB(200, 215, 235)
+local function selectTab(key)
+    for k, pg in pairs(Pages) do pg.Visible = (k == key) end
+    for k, btn in pairs(SideBtns) do
+        local active = (k == key)
+        btn.BackgroundColor3 = active and Color3.fromRGB(24, 42, 68) or Color3.fromRGB(17, 22, 36)
+        btn.TextColor3 = active and ACCENT1 or TEXT_DIM
+        btn.Bar.Visible = active
+    end
+end
+
+local order = 0
+for _, def in ipairs(PageDefs) do
+    local key, label = def[1], def[2]
+    order += 1
+    local btn = Instance.new("TextButton", SideScroll)
+    btn.Size = UDim2.new(1, 0, 0, 32)
+    btn.BackgroundColor3 = Color3.fromRGB(17, 22, 36)
+    btn.Text = "   " .. label
+    btn.TextColor3 = TEXT_DIM
     btn.Font = Enum.Font.Gotham
     btn.TextSize = 12
     btn.TextXAlignment = Enum.TextXAlignment.Left
-    btn.TextTruncate = Enum.TextTruncate.AtEnd
-    local pad = Instance.new("UIPadding", btn)
-    pad.PaddingLeft = UDim.new(0, 10)
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    tabY += 34
+    btn.LayoutOrder = order
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    local bar = Instance.new("Frame", btn)
+    bar.Size = UDim2.new(0, 3, 0, 18)
+    bar.Position = UDim2.new(0, 2, 0.5, -9)
+    bar.BackgroundColor3 = ACCENT1
+    bar.BorderSizePixel = 0
+    bar.Visible = false
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+    btn.Bar = bar
+
+    SideBtns[key] = btn
 
     local page = Instance.new("ScrollingFrame", Content)
     page.Size = UDim2.new(1, -12, 1, -12)
     page.Position = UDim2.new(0, 6, 0, 6)
     page.BackgroundTransparency = 1
     page.BorderSizePixel = 0
-    page.ScrollBarThickness = 4
-    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = ACCENT1
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
     page.Visible = false
     Pages[key] = page
 
-    btn.MouseButton1Click:Connect(function()
-        for _, p in pairs(Pages) do p.Visible = false end
-        page.Visible = true
-    end)
+    local layout = Instance.new("UIListLayout", page)
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local pad = Instance.new("UIPadding", page)
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingLeft = UDim.new(0, 4)
+    pad.PaddingRight = UDim.new(0, 6)
+    pad.PaddingBottom = UDim.new(0, 12)
+
+    btn.MouseButton1Click:Connect(function() selectTab(key) end)
+end
+selectTab("farm")
+
+-- Control builders (with LayoutOrder!)
+local function nextOrder(page)
+    local max = 0
+    for _, c in ipairs(page:GetChildren()) do
+        if c:IsA("GuiObject") and c.LayoutOrder > max then max = c.LayoutOrder end
+    end
+    return max + 1
 end
 
--- Hiển thị tab đầu tiên
-Pages.farm.Visible = true
-
--- Hàm tạo control tái sử dụng
 local function addSection(page, text)
-    local lbl = Instance.new("TextLabel", page)
-    lbl.Size = UDim2.new(1, -10, 0, 24)
+    local card = Instance.new("Frame", page)
+    card.Size = UDim2.new(1, 0, 0, 30)
+    card.BackgroundColor3 = Color3.fromRGB(16, 22, 38)
+    card.BorderSizePixel = 0
+    card.LayoutOrder = nextOrder(page)
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+
+    local lbl = Instance.new("TextLabel", card)
+    lbl.Size = UDim2.new(1, -12, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = "◆  " .. text
-    lbl.TextColor3 = Color3.fromRGB(100, 220, 255)
+    lbl.Text = "⚡ " .. text
+    lbl.TextColor3 = ACCENT1
     lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 12
+    lbl.TextSize = 11
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-    return lbl
+    return card
 end
 
 local function addToggle(page, text, key, default, callback)
-    local btn = Instance.new("TextButton", page)
-    btn.Size = UDim2.new(1, -10, 0, 32)
-    btn.BackgroundColor3 = Color3.fromRGB(26, 31, 44)
-    btn.Text = "  " .. text .. ":  " .. (default and "ON" or "OFF")
-    btn.TextColor3 = default and Color3.fromRGB(130, 255, 170) or Color3.fromRGB(200, 210, 230)
-    btn.Font = Enum.Font.Gotham
-    btn.TextSize = 12
-    btn.TextXAlignment = Enum.TextXAlignment.Left
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-    btn.MouseButton1Click:Connect(function()
-        Config[key] = not Config[key]
-        btn.Text = "  " .. text .. ":  " .. (Config[key] and "ON" or "OFF")
-        btn.TextColor3 = Config[key] and Color3.fromRGB(130, 255, 170) or Color3.fromRGB(200, 210, 230)
-        if callback then callback(Config[key]) end
-    end)
-    return btn
-end
+    local row = Instance.new("Frame", page)
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundColor3 = BG_CARD
+    row.BorderSizePixel = 0
+    row.LayoutOrder = nextOrder(page)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
-local function addSlider(page, text, min, max, default, key, suffix)
-    local frame = Instance.new("Frame", page)
-    frame.Size = UDim2.new(1, -10, 0, 48)
-    frame.BackgroundColor3 = Color3.fromRGB(24, 28, 40)
-    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
-
-    local lbl = Instance.new("TextLabel", frame)
-    lbl.Size = UDim2.new(1, -12, 0, 22)
-    lbl.Position = UDim2.new(0, 8, 0, 2)
+    local lbl = Instance.new("TextLabel", row)
+    lbl.Size = UDim2.new(1, -70, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = text .. ": " .. tostring(default) .. (suffix or "")
-    lbl.TextColor3 = Color3.fromRGB(210, 225, 245)
+    lbl.Text = text
+    lbl.TextColor3 = TEXT_MAIN
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 12
     lbl.TextXAlignment = Enum.TextXAlignment.Left
 
-    local bar = Instance.new("TextButton", frame)
-    bar.Size = UDim2.new(1, -16, 0, 16)
-    bar.Position = UDim2.new(0, 8, 0, 26)
-    bar.BackgroundColor3 = Color3.fromRGB(40, 46, 64)
+    local pill = Instance.new("Frame", row)
+    pill.AnchorPoint = Vector2.new(1, 0.5)
+    pill.Position = UDim2.new(1, -12, 0.5, 0)
+    pill.Size = UDim2.new(0, 40, 0, 20)
+    pill.BackgroundColor3 = default and ACCENT1 or Color3.fromRGB(42, 50, 72)
+    Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame", pill)
+    knob.Size = UDim2.new(0, 14, 0, 14)
+    knob.Position = default and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    Config[key] = default
+    local btn = Instance.new("TextButton", row)
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.MouseButton1Click:Connect(function()
+        Config[key] = not Config[key]
+        local on = Config[key]
+        TweenService:Create(pill, TweenInfo.new(0.16), {
+            BackgroundColor3 = on and ACCENT1 or Color3.fromRGB(42, 50, 72)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.16), {
+            Position = on and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+        }):Play()
+        if callback then callback(on) end
+    end)
+    return row
+end
+
+local function addSlider(page, text, min, max, default, key, suffix)
+    local row = Instance.new("Frame", page)
+    row.Size = UDim2.new(1, 0, 0, 52)
+    row.BackgroundColor3 = BG_CARD
+    row.BorderSizePixel = 0
+    row.LayoutOrder = nextOrder(page)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+
+    local lbl = Instance.new("TextLabel", row)
+    lbl.Size = UDim2.new(1, -16, 0, 22)
+    lbl.Position = UDim2.new(0, 12, 0, 4)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text .. ": " .. tostring(default) .. (suffix or "")
+    lbl.TextColor3 = TEXT_MAIN
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local bar = Instance.new("TextButton", row)
+    bar.Size = UDim2.new(1, -24, 0, 14)
+    bar.Position = UDim2.new(0, 12, 0, 30)
+    bar.BackgroundColor3 = Color3.fromRGB(34, 42, 64)
     bar.Text = ""
-    Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 4)
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
     local fill = Instance.new("Frame", bar)
     fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(80, 210, 255)
+    fill.BackgroundColor3 = ACCENT1
     fill.BorderSizePixel = 0
-    Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 4)
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+    local fg = Instance.new("UIGradient", fill)
+    fg.Color = ColorSequence.new(ACCENT1, ACCENT2)
 
+    Config[key] = default
     addConn(bar.InputBegan:Connect(function(input)
         local function update(pos)
-            local rel = math.clamp((pos.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+            local rel = math.clamp((pos.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
             local val = math.floor(min + rel * (max - min) + 0.5)
             Config[key] = val
             fill.Size = UDim2.new(rel, 0, 1, 0)
@@ -588,54 +688,69 @@ local function addSlider(page, text, min, max, default, key, suffix)
             end
         end)
     end))
+    return row
 end
 
 local function addButton(page, text, callback)
     local btn = Instance.new("TextButton", page)
-    btn.Size = UDim2.new(1, -10, 0, 32)
-    btn.BackgroundColor3 = Color3.fromRGB(35, 60, 95)
-    btn.Text = text
-    btn.TextColor3 = Color3.fromRGB(200, 240, 255)
+    btn.Size = UDim2.new(1, 0, 0, 36)
+    btn.BackgroundColor3 = Color3.fromRGB(24, 48, 82)
+    btn.Text = "  " .. text
+    btn.TextColor3 = Color3.fromRGB(215, 245, 255)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 12
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.LayoutOrder = nextOrder(page)
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    local grad = Instance.new("UIGradient", btn)
+    grad.Color = ColorSequence.new(Color3.fromRGB(20, 36, 64), Color3.fromRGB(30, 58, 100))
+    grad.Rotation = 20
+
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(36, 72, 120)}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(24, 48, 82)}):Play()
+    end)
     btn.MouseButton1Click:Connect(function()
         pcall(callback)
     end)
     return btn
 end
 
---// 11. ĐIỀN TÍNH NĂNG VÀO 11 TAB
--- TAB 1: FARM
+-- Populate 11 tabs
+-- 1 FARM
 addSection(Pages.farm, T("farm"))
 addToggle(Pages.farm, T("autoFarm"), "AutoFarm", false)
 addToggle(Pages.farm, T("autoFarmNearest"), "AutoFarmNearest", false)
 addToggle(Pages.farm, T("autoAttack"), "AutoAttack", true)
 addToggle(Pages.farm, T("killAura"), "KillAura", false)
+addSection(Pages.farm, T("panelRange"))
 addSlider(Pages.farm, T("farmRadius"), 50, 300, 120, "FarmRadius", " studs")
 addSlider(Pages.farm, T("attackRange"), 20, 120, 55, "AttackRange", " studs")
 addToggle(Pages.farm, T("fastTP"), "FastTP", true)
 
--- TAB 2: QUEST
+-- 2 QUEST
 addSection(Pages.quest, T("quest"))
 addToggle(Pages.quest, T("autoQuest"), "AutoQuest", false)
 addButton(Pages.quest, T("btnStartQuest"), function() startQuest() end)
 
--- TAB 3: FRUIT
+-- 3 FRUIT
 addSection(Pages.fruit, T("fruit"))
 addToggle(Pages.fruit, T("autoFruit"), "AutoFruit", false)
 addToggle(Pages.fruit, T("fruitSniper"), "FruitSniper", false)
 addToggle(Pages.fruit, T("fruitESP"), "FruitESP", false)
 addToggle(Pages.fruit, T("autoBuyFruit"), "AutoBuyFruit", false)
-addToggle(Pages.fruit, "Random Gacha", "RandomGacha", false)
+addToggle(Pages.fruit, T("randomGacha"), "RandomGacha", false)
 
--- TAB 4: RAID
+-- 4 RAID
 addSection(Pages.raid, T("raid"))
 addToggle(Pages.raid, T("autoRaid"), "AutoRaid", false)
 addToggle(Pages.raid, T("multiRaid"), "MultiRaid", false)
 addToggle(Pages.raid, T("raidAwaken"), "RaidAwaken", false)
 
--- TAB 5: SHOP
+-- 5 SHOP
 addSection(Pages.shop, T("shop"))
 addButton(Pages.shop, T("btnReroll"), function()
     if CommF then CommF:InvokeServer("BlackbeardReward", "Race", "2") end
@@ -647,7 +762,7 @@ addButton(Pages.shop, "Buy Bomb Fruit", function()
     if CommF then CommF:FireServer("BuyFruit", "Bomb Fruit") end
 end)
 
--- TAB 6: TELEPORT (toạ độ thực tế các đảo Blox Fruits)
+-- 6 TELEPORT
 addSection(Pages.tp, T("tp"))
 local Islands = {
     {"Start Island", Vector3.new(1079, 16, -1414)},
@@ -670,12 +785,10 @@ local Islands = {
     {"Castle on the Sea", Vector3.new(-5100, 60, 2890)},
 }
 for _, isl in ipairs(Islands) do
-    addButton(Pages.tp, isl[1], function()
-        safeTP(isl[2])
-    end)
+    addButton(Pages.tp, isl[1], function() safeTP(isl[2]) end)
 end
 
--- TAB 7: SEA & RACE
+-- 7 SEA & RACE
 addSection(Pages.sea, T("sea"))
 addToggle(Pages.sea, T("raceV4"), "RaceV4", false)
 addToggle(Pages.sea, T("mirage"), "Mirage", false)
@@ -684,21 +797,21 @@ addToggle(Pages.sea, T("prehistoric"), "Prehistoric", false)
 addToggle(Pages.sea, T("secondSea"), "AutoSecondSea", false)
 addToggle(Pages.sea, T("thirdSea"), "AutoThirdSea", false)
 
--- TAB 8: EVENTS
+-- 8 EVENTS
 addSection(Pages.events, T("events"))
 addToggle(Pages.events, T("autoChristmas"), "AutoChristmas", false)
 addToggle(Pages.events, T("autoCandy"), "AutoCandy", false)
 addToggle(Pages.events, T("autoPresent"), "AutoPresent", false)
 addToggle(Pages.events, T("autoKrampus"), "AutoKrampus", false)
 
--- TAB 9: PLAYER & ESP
+-- 9 PLAYER & ESP
 addSection(Pages.player, T("player"))
 addToggle(Pages.player, T("playerESP"), "PlayerESP", false)
 addToggle(Pages.player, T("autoBounty"), "AutoBounty", false)
 addToggle(Pages.player, T("aimbot"), "Aimbot", false)
 
--- TAB 10: MISC
-addSection(Pages.misc, T("misc"))
+-- 10 MISC
+addSection(Pages.misc, T("panelMisc"))
 addToggle(Pages.misc, T("noclip"), "Noclip", false, function(v)
     if v then
         task.spawn(function()
@@ -727,70 +840,129 @@ addToggle(Pages.misc, T("autoKen"), "AutoKen", false)
 addToggle(Pages.misc, T("autoBuso"), "AutoBuso", false)
 addToggle(Pages.misc, T("antiAFK"), "AntiAFK", true)
 
--- TAB 11: SETTINGS + ANTI-BAN + ANTI-LEAK
-addSection(Pages.settings, "ANTI-BAN & ANTI-LEAK")
+-- 11 SETTINGS
+addSection(Pages.settings, T("panelAntiBan"))
 addToggle(Pages.settings, T("antiBan"), "AntiBan", true)
 addToggle(Pages.settings, T("safeDelay"), "SafeDelay", true)
 addToggle(Pages.settings, T("adminAlert"), "AdminAlert", true)
 addToggle(Pages.settings, T("antiLeak"), "AntiLeak", true)
 addToggle(Pages.settings, T("hideShot"), "HideOnScreenshot", true)
-addSlider(Pages.settings, T("fps"), 0, 240, 0, "FPSLimit", "")
-addButton(Pages.settings, "Language: " .. Config.Language, function()
+addSection(Pages.settings, T("panelSettings"))
+addSlider(Pages.settings, T("fps"), 0, 240, 0, "FPSLimit", " FPS")
+addButton(Pages.settings, "Ngôn Ngữ / Language: " .. Config.Language, function()
     Config.Language = (Config.Language == "vi") and "en" or "vi"
     TitleLabel.Text = T("title")
     SubLabel.Text = T("sub")
 end)
 addButton(Pages.settings, T("btnPanic"), function()
     STOPPED = true
-    pcall(function()
-        for _, c in ipairs(Connections) do c:Disconnect() end
-    end)
+    pcall(function() for _, c in ipairs(Connections) do c:Disconnect() end end)
     if MainGui and MainGui.Parent then MainGui:Destroy() end
     if LightningGui and LightningGui.Parent then LightningGui:Destroy() end
 end)
 
--- Nút nổi để luôn mở được UI nếu lỡ ẩn
-local FloatBtn = Instance.new("TextButton", MainGui)
-FloatBtn.Size = UDim2.new(0, 110, 0, 34)
-FloatBtn.Position = UDim2.new(0, 14, 0, 14)
-FloatBtn.BackgroundColor3 = Color3.fromRGB(20, 26, 40)
-FloatBtn.Text = "⚡ KILLUA"
-FloatBtn.TextColor3 = Color3.fromRGB(130, 240, 255)
-FloatBtn.Font = Enum.Font.GothamBold
-FloatBtn.TextSize = 13
-Instance.new("UICorner", FloatBtn).CornerRadius = UDim.new(0, 8)
-FloatBtn.Visible = false
-FloatBtn.MouseButton1Click:Connect(function()
-    Root.Visible = not Root.Visible
-end)
+--// DRAGGABLE CIRCULAR KILLUA FLOATING ICON
+local KilluaFloat = Instance.new("TextButton", MainGui)
+KilluaFloat.Name = "KilluaFloat"
+KilluaFloat.Size = UDim2.new(0, 56, 0, 56)
+KilluaFloat.Position = UDim2.new(0, 18, 0, 110)
+KilluaFloat.BackgroundColor3 = Color3.fromRGB(14, 20, 36)
+KilluaFloat.Text = ""
+KilluaFloat.AutoButtonColor = false
+KilluaFloat.Active = true
 
--- Nút thu nhỏ / đóng
+local FloatCorner = Instance.new("UICorner", KilluaFloat)
+FloatCorner.CornerRadius = UDim.new(1, 0)
+
+local FloatStroke = Instance.new("UIStroke", KilluaFloat)
+FloatStroke.Thickness = 2.2
+FloatStroke.Color = ACCENT1
+
+local FloatGrad = Instance.new("UIGradient", FloatStroke)
+FloatGrad.Color = ColorSequence.new(ACCENT1, ACCENT2)
+
+-- Killua face / anime avatar image (with fallback bolt)
+local KilluaImg = Instance.new("ImageLabel", KilluaFloat)
+KilluaImg.Size = UDim2.new(1, -6, 1, -6)
+KilluaImg.Position = UDim2.new(0, 3, 0, 3)
+KilluaImg.BackgroundTransparency = 1
+KilluaImg.Image = "rbxassetid://13100929222" -- Killua anime decal (auto fallback if blocked)
+KilluaImg.ScaleType = Enum.ScaleType.Crop
+Instance.new("UICorner", KilluaImg).CornerRadius = UDim.new(1, 0)
+
+local BoltBadge = Instance.new("TextLabel", KilluaFloat)
+BoltBadge.AnchorPoint = Vector2.new(1, 1)
+BoltBadge.Position = UDim2.new(1, 2, 1, 2)
+BoltBadge.Size = UDim2.new(0, 20, 0, 20)
+BoltBadge.BackgroundColor3 = Color3.fromRGB(15, 25, 45)
+BoltBadge.Text = "⚡"
+BoltBadge.TextColor3 = ACCENT1
+BoltBadge.Font = Enum.Font.GothamBold
+BoltBadge.TextSize = 12
+Instance.new("UICorner", BoltBadge).CornerRadius = UDim.new(1, 0)
+local BadgeStroke = Instance.new("UIStroke", BoltBadge)
+BadgeStroke.Color = ACCENT1
+BadgeStroke.Thickness = 1
+
+-- Floating icon drag logic (mouse + touch, clamped to screen)
+local fDrag = false
+local fStartPos, fStartPosInput = nil, nil
+local moved = false
+
+addConn(KilluaFloat.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        fDrag = true
+        moved = false
+        fStartPos = KilluaFloat.Position
+        fStartPosInput = input.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                fDrag = false
+                if not moved then
+                    Root.Visible = not Root.Visible
+                end
+            end
+        end)
+    end
+end))
+
+addConn(UserInputService.InputChanged:Connect(function(input)
+    if fDrag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - fStartPosInput
+        if math.abs(delta.X) > 4 or math.abs(delta.Y) > 4 then moved = true end
+        local viewport = workspace.CurrentCamera.ViewportSize
+        local newX = math.clamp(fStartPos.X.Offset + delta.X, 0, viewport.X - 56)
+        local newY = math.clamp(fStartPos.Y.Offset + delta.Y, 0, viewport.Y - 56)
+        KilluaFloat.Position = UDim2.new(0, newX, 0, newY)
+    end
+end))
+
+-- Min / Close buttons
 MinBtn.MouseButton1Click:Connect(function()
     Root.Visible = false
-    FloatBtn.Visible = true
 end)
 CloseBtn.MouseButton1Click:Connect(function()
     Root.Visible = false
-    FloatBtn.Visible = true
 end)
 
---// 12. VÒNG LẶP CHÍNH + ANTI-BAN + ESP
+--// ESP SYSTEM (Player + Fruit)
 local EspFolder = Instance.new("Folder", MainGui)
 EspFolder.Name = "KilluaESP"
-local espCache = {}
+local espPlayers = {}
+local espFruits = {}
 
-local function createESP(part, color, text)
+local function createESPBox(part, color, text)
     local box = Instance.new("BoxHandleAdornment", EspFolder)
     box.Adornee = part
     box.Size = part.Size + Vector3.new(0.4, 0.4, 0.4)
     box.Color3 = color
-    box.Transparency = 0.4
+    box.Transparency = 0.45
     box.AlwaysOnTop = true
 
     local bill = Instance.new("BillboardGui", EspFolder)
     bill.Adornee = part
-    bill.Size = UDim2.new(0, 100, 0, 24)
-    bill.StudsOffset = Vector3.new(0, 2.5, 0)
+    bill.Size = UDim2.new(0, 110, 0, 22)
+    bill.StudsOffset = Vector3.new(0, 2.6, 0)
     bill.AlwaysOnTop = true
     local lbl = Instance.new("TextLabel", bill)
     lbl.Size = UDim2.new(1, 0, 1, 0)
@@ -803,25 +975,24 @@ local function createESP(part, color, text)
     return box, bill
 end
 
--- Loop Farm / Fruit / Bounty / Events
+--// MAIN LOOPS
 task.spawn(function()
     while not STOPPED do
         task.wait(Config.SafeDelay and jitter(0.14, 0.24) or 0.1)
 
-        -- Kiểm tra Admin/Mod định kỳ
         if Config.AntiBan and Config.AdminAlert then
             local adm = checkServerAdmins()
             if adm and not isHighRiskServer then
                 isHighRiskServer = true
-                warn("[KilluaHub Anti-Ban] Phát hiện Admin/Mod trong server:", adm, "— tạm dừng hành động rủi ro.")
                 Config.AutoFarm = false
                 Config.AutoBounty = false
+                StatusPill.BackgroundColor3 = Color3.fromRGB(120, 30, 40)
+                StatusText.Text = "ADMIN!"
+                StatusText.TextColor3 = Color3.fromRGB(255, 180, 180)
             end
         end
 
-        if isHighRiskServer and Config.AntiBan then
-            -- Ở server có admin: chỉ chạy chế độ an toàn, bỏ qua TP/Attack liên tục
-        else
+        if not isHighRiskServer then
             if Config.AutoFarm or Config.AutoFarmNearest then
                 local enemy = getNearestEnemy(Config.FarmRadius)
                 if enemy then
@@ -868,22 +1039,32 @@ task.spawn(function()
                 end
             end
 
-            if Config.AutoCandy or Config.AutoKrampus then
+            if Config.AutoCandy or Config.AutoKrampus or Config.AutoChristmas then
                 local enemy = getNearestEnemy(220)
                 if enemy and (enemy.Name:lower():find("krampus") or enemy.Name:lower():find("candy")) then
                     safeTP(enemy.HumanoidRootPart.Position)
                     if Config.AutoAttack then doAttack(enemy) end
                 end
             end
+
+            if Config.AutoBuyFruit and CommF then
+                pcall(function()
+                    local fruit = LP:FindFirstChild("Data") and LP.Data:FindFirstChild("Fruit")
+                    if fruit and fruit.Value == "None" then
+                        CommF:FireServer("BuyFruit", "Bomb Fruit")
+                    end
+                end)
+            end
         end
 
-        -- Noclip / WalkWater / Speed / Jump
+        -- Walk on water via raycast
         if Config.WalkWater then
             local hrp = getHRP()
             if hrp then
-                local ray = Ray.new(hrp.Position, Vector3.new(0, -50, 0))
-                local hit = workspace:FindPartOnRay(ray, getChar())
-                if hit and hit.Name:lower():find("water") then
+                local params = RaycastParams.new()
+                params.FilterDescendantsInstances = {getChar()}
+                local res = workspace:Raycast(hrp.Position, Vector3.new(0, -12, 0), params)
+                if res and res.Instance and res.Instance.Name:lower():find("water") then
                     hrp.CFrame = hrp.CFrame + Vector3.new(0, 3, 0)
                 end
             end
@@ -894,36 +1075,40 @@ task.spawn(function()
             if h and h.WalkSpeed ~= 95 then h.WalkSpeed = 95 end
         end
 
-        if Config.AutoKen or Config.AutoBuso then
-            -- Với Blox Fruits: kích hoạt Aura / Buso qua nhân vật
-            if Config.AutoBuso then
-                local c = getChar()
-                if c then
-                    for _, o in ipairs(c:GetChildren()) do
-                        if o:IsA("ForceField") or o.Name == "Busoshoku" then
-                            -- đã bật
-                        end
-                    end
-                end
-            end
-        end
-
-        -- ESP làm mới
+        -- Player ESP
         if Config.PlayerESP then
             for _, plr in ipairs(Players:GetPlayers()) do
                 if plr ~= LP and plr.Character then
                     local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                    if hrp and not espCache[plr] then
-                        local b, l = createESP(hrp, Color3.fromRGB(255, 80, 80), plr.Name)
-                        espCache[plr] = {box = b, bill = l}
+                    if hrp and not espPlayers[plr] then
+                        local b, l = createESPBox(hrp, Color3.fromRGB(255, 80, 90), plr.Name)
+                        espPlayers[plr] = {box = b, bill = l}
                     end
                 end
             end
-        elseif next(espCache) then
-            for plr, data in pairs(espCache) do
-                if data.box then data.box:Destroy() end
-                if data.bill then data.bill:Destroy() end
-                espCache[plr] = nil
+        elseif next(espPlayers) then
+            for plr, d in pairs(espPlayers) do
+                if d.box then d.box:Destroy() end
+                if d.bill then d.bill:Destroy() end
+                espPlayers[plr] = nil
+            end
+        end
+
+        -- Fruit ESP
+        if Config.FruitESP or Config.FruitSniper then
+            local pos, model = findFruit()
+            if model and not espFruits[model] then
+                local p = model:FindFirstChild("Handle") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+                if p then
+                    local b, l = createESPBox(p, Color3.fromRGB(80, 255, 160), model.Name)
+                    espFruits[model] = {box = b, bill = l}
+                end
+            end
+        elseif next(espFruits) then
+            for m, d in pairs(espFruits) do
+                if d.box then d.box:Destroy() end
+                if d.bill then d.bill:Destroy() end
+                espFruits[m] = nil
             end
         end
 
@@ -933,7 +1118,7 @@ task.spawn(function()
     end
 end)
 
--- Loop Quest tự động
+-- Auto Quest loop
 task.spawn(function()
     while not STOPPED do
         task.wait(3)
@@ -955,38 +1140,38 @@ addConn(LP.Idled:Connect(function()
     end
 end))
 
---// 13. HOTKEY ẨN/HIỆN & PANIC & ANTI-SCREENSHOT/LEAK
+-- Hotkeys
 addConn(UserInputService.InputBegan:Connect(function(input, gp)
     if gp or STOPPED then return end
     if input.KeyCode == Enum.KeyCode.RightShift then
         Root.Visible = not Root.Visible
-        FloatBtn.Visible = not Root.Visible
     elseif input.KeyCode == Enum.KeyCode.Delete then
-        -- PANIC
         STOPPED = true
-        pcall(function()
-            for _, c in ipairs(Connections) do c:Disconnect() end
-        end)
+        pcall(function() for _, c in ipairs(Connections) do c:Disconnect() end end)
         if MainGui and MainGui.Parent then MainGui:Destroy() end
         if LightningGui and LightningGui.Parent then LightningGui:Destroy() end
     end
 end))
 
--- Chống lộ khi bị chụp màn hình (nếu có thể hook hàm chụp ảnh)
+-- Anti-screenshot hook
 if Config.AntiLeak and Config.HideOnScreenshot then
     pcall(function()
-        local old
-        old = hookfunction(game.CaptureScreenshot, function(self, ...)
-            Root.Visible = false
-            task.delay(0.2, function()
-                Root.Visible = true
+        if hookfunction and game.CaptureScreenshot then
+            local old
+            old = hookfunction(game.CaptureScreenshot, function(self, ...)
+                Root.Visible = false
+                KilluaFloat.Visible = false
+                task.delay(0.2, function()
+                    Root.Visible = true
+                    KilluaFloat.Visible = true
+                end)
+                return old(self, ...)
             end)
-            return old(self, ...)
-        end)
+        end
     end)
 end
 
--- Chống dump đơn giản: xoá biến môi trường toàn cục nếu lỡ bị gán
+-- Clean env
 pcall(function()
     if getgenv then
         getgenv().KilluaHub = nil
@@ -994,5 +1179,4 @@ pcall(function()
     end
 end)
 
--- Thông báo khởi chạy
-warn("[KILLUA HUB v3.0] Đã bật trên Umi Client | RightShift: Ẩn/Hiện | Delete: PANIC")
+warn("[KILLUA HUB v4.0] Ready on Umi Client | Drag Killua icon | RightShift: Toggle | Delete: PANIC")
