@@ -1,5 +1,5 @@
 -- ============================================================================
---  KILLUA HUB v5.0  |  GODSPEED EDITION (MARU-INSPIRED + NEON OVERHAUL)
+--  KILLUA HUB v5.1  |  GODSPEED EDITION (MARU-INSPIRED + NEON OVERHAUL)
 --  BLOX FRUITS  |  UMI CLIENT EDITION
 --  Animated Neon UI • Click Ripples • Lightning FX • Toast Alerts
 --  1-Click Low-End / Potato Mode + World FPS Booster + 3D AFK Saver
@@ -176,32 +176,70 @@ local function getHum()
     return c and c:FindFirstChildOfClass("Humanoid")
 end
 
-local function safeTP(pos)
+local activeTween = nil
+local function stopTween()
+    if activeTween then
+        pcall(function() activeTween:Cancel() end)
+        activeTween = nil
+    end
+end
+
+local function zeroVelocity(hrp)
+    if not hrp then return end
+    pcall(function()
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+    end)
+end
+
+local function safeTP(pos, hoverY)
     if STOPPED then return end
     local hrp = getHRP()
     if not hrp then return end
-    local target = pos + Vector3.new(math.random(-2, 2) * 0.15, 3 + math.random(-1, 1) * 0.1, 0)
-    if Config.FastTP and not Config.AutoTweenSpeed then
-        hrp.CFrame = CFrame.new(target)
+    local yOff = hoverY or 4
+    local targetPos = pos + Vector3.new(0, yOff, 0)
+    local dist = (targetPos - hrp.Position).Magnitude
+
+    zeroVelocity(hrp)
+
+    -- Short hop: snap directly; longer distance: smooth tween (~300 studs/s) to avoid anti-cheat rubberband
+    if dist <= 35 or (Config.FastTP and not Config.AutoTweenSpeed and dist <= 80) then
+        stopTween()
+        hrp.CFrame = CFrame.new(targetPos)
     else
-        TweenService:Create(hrp, TweenInfo.new(jitter(0.12, 0.2)), {CFrame = CFrame.new(target)}):Play()
+        local speed = Config.AutoTweenSpeed and 325 or 280
+        local duration = math.clamp(dist / speed, 0.08, 12)
+        stopTween()
+        activeTween = TweenService:Create(
+            hrp,
+            TweenInfo.new(duration, Enum.EasingStyle.Linear),
+            {CFrame = CFrame.new(targetPos)}
+        )
+        activeTween:Play()
     end
+end
+
+local function getEnemiesList()
+    local enemiesFolder = workspace:FindFirstChild("Enemies")
+    if enemiesFolder then
+        return enemiesFolder:GetChildren()
+    end
+    return workspace:GetChildren()
 end
 
 local function getNearestEnemy(maxDist)
     local hrp = getHRP()
     if not hrp then return nil end
-    local best, bestDist = nil, maxDist or Config.FarmRadius
-    for _, m in ipairs(workspace:GetDescendants()) do
+    local best, bestDist = nil, maxDist or 2500
+    for _, m in ipairs(getEnemiesList()) do
         if m:IsA("Model")
-            and m:FindFirstChild("Humanoid")
-            and m:FindFirstChild("HumanoidRootPart")
-            and not Players:GetPlayerFromCharacter(m)
             and m ~= getChar()
+            and not Players:GetPlayerFromCharacter(m)
         then
-            local h = m.Humanoid
-            if h.Health > 0 then
-                local d = (m.HumanoidRootPart.Position - hrp.Position).Magnitude
+            local h = m:FindFirstChildOfClass("Humanoid")
+            local ehrp = m:FindFirstChild("HumanoidRootPart")
+            if h and ehrp and h.Health > 0 then
+                local d = (ehrp.Position - hrp.Position).Magnitude
                 if d < bestDist then
                     best, bestDist = m, d
                 end
@@ -211,21 +249,153 @@ local function getNearestEnemy(maxDist)
     return best
 end
 
-local function doAttack(target)
-    if STOPPED then return end
+local function equipSelectedWeapon()
     local char = getChar()
-    if not char then return end
-    local tool = char:FindFirstChildOfClass("Tool")
-    if tool then
-        local remote = tool:FindFirstChild("Remote") or tool:FindFirstChild("AttackRemote")
-        if remote and remote:IsA("RemoteEvent") then
-            pcall(function() remote:FireServer("Attack", target and target:FindFirstChild("HumanoidRootPart")) end)
+    local hum = getHum()
+    local bp = LP:FindFirstChild("Backpack")
+    if not char or not hum or not bp then return nil end
+
+    local wanted = (Config.Weapon or "Sword"):lower()
+    local equipped = char:FindFirstChildOfClass("Tool")
+    if equipped then
+        local tip = (equipped.ToolTip or ""):lower()
+        if tip == wanted or tip:find(wanted, 1, true) then
+            return equipped
         end
     end
+
+    -- Search Backpack by ToolTip first
+    for _, t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") then
+            local tip = (t.ToolTip or ""):lower()
+            if tip == wanted or tip:find(wanted, 1, true) then
+                pcall(function() hum:EquipTool(t) end)
+                return t
+            end
+        end
+    end
+
+    -- Fallback: keep currently equipped or equip first available tool
+    if equipped then return equipped end
+    local firstTool = bp:FindFirstChildOfClass("Tool")
+    if firstTool then
+        pcall(function() hum:EquipTool(firstTool) end)
+        return firstTool
+    end
+    return nil
+end
+
+-- Runtime-probed Blox Fruits combat remotes (only used if present in current build)
+local NetFolder = nil
+local RegAttack = nil
+local RegHit = nil
+local function resolveCombatRemotes()
+    if RegAttack and RegHit and RegAttack.Parent and RegHit.Parent then return end
+    pcall(function()
+        local mods = ReplicatedStorage:FindFirstChild("Modules")
+        NetFolder = mods and mods:FindFirstChild("Net")
+        if NetFolder then
+            RegAttack = NetFolder:FindFirstChild("RE/RegisterAttack")
+            RegHit = NetFolder:FindFirstChild("RE/RegisterHit")
+        end
+    end)
+end
+
+local function doAttack(target)
+    if STOPPED then return end
+    local tool = equipSelectedWeapon()
+    if tool then
+        pcall(function() tool:Activate() end)
+    end
+
+    -- Runtime-verified Net fast attack path if available in current Blox Fruits build
+    resolveCombatRemotes()
+    if RegAttack and RegHit and target then
+        local ehrp = target:FindFirstChild("HumanoidRootPart")
+        if ehrp then
+            local hits = {}
+            for _, m in ipairs(getEnemiesList()) do
+                if m:IsA("Model") then
+                    local h = m:FindFirstChildOfClass("Humanoid")
+                    local p = m:FindFirstChild("HumanoidRootPart")
+                    if h and p and h.Health > 0 and (p.Position - ehrp.Position).Magnitude <= Config.AttackRange then
+                        table.insert(hits, {m, p})
+                    end
+                end
+            end
+            if #hits > 0 then
+                pcall(function()
+                    RegAttack:FireServer(0)
+                    RegHit:FireServer(ehrp, hits)
+                    if Config.DoubleAttack then
+                        RegAttack:FireServer(0)
+                        RegHit:FireServer(ehrp, hits)
+                    end
+                end)
+            end
+        end
+    end
+
+    -- Standard mouse click fallback
     pcall(function()
         VirtualUser:CaptureController()
-        VirtualUser:ClickButton1(Vector2.new(0, 0))
+        VirtualUser:Button1Down(Vector2.new(1280, 672))
+        VirtualUser:Button1Up(Vector2.new(1280, 672))
     end)
+end
+
+local function bringNearbyMobs(target)
+    if not Config.BringMob or not target then return end
+    local targetHrp = target:FindFirstChild("HumanoidRootPart")
+    if not targetHrp then return end
+    local anchorCF = targetHrp.CFrame
+    for _, m in ipairs(getEnemiesList()) do
+        if m:IsA("Model") and m ~= target then
+            local h = m:FindFirstChildOfClass("Humanoid")
+            local p = m:FindFirstChild("HumanoidRootPart")
+            if h and p and h.Health > 0 and (p.Position - targetHrp.Position).Magnitude <= 250 then
+                pcall(function()
+                    p.CFrame = anchorCF
+                    p.CanCollide = false
+                    p.AssemblyLinearVelocity = Vector3.zero
+                    h.WalkSpeed = 0
+                end)
+            end
+        end
+    end
+end
+
+local lastBuffCheck = 0
+local function maintainCharacterBuffs()
+    local now = os.clock()
+    if now - lastBuffCheck < 2.0 then return end
+    lastBuffCheck = now
+
+    local char = getChar()
+    if not char then return end
+
+    if Config.AutoBuso and not char:FindFirstChild("HasBuso") then
+        callCommF("Buso")
+    end
+    if Config.AutoRaceV3 then
+        pcall(function()
+            local commE = Remotes and Remotes:FindFirstChild("CommE")
+            if commE and commE:IsA("RemoteEvent") then
+                commE:FireServer("ActivateAbility")
+            end
+        end)
+    end
+    if Config.AutoRaceV4 then
+        local bp = LP:FindFirstChild("Backpack")
+        local awk = (bp and bp:FindFirstChild("Awakening")) or char:FindFirstChild("Awakening")
+        if awk and awk:IsA("Tool") then
+            local hum = getHum()
+            if hum and awk.Parent == bp then
+                pcall(function() hum:EquipTool(awk) end)
+            end
+            pcall(function() awk:Activate() end)
+        end
+    end
 end
 
 local function findFruit()
@@ -1857,21 +2027,41 @@ task.spawn(function()
         if not isHighRiskServer then
             local statusText = "▷ Idle"
 
+            maintainCharacterBuffs()
+
             if Config.AutoFarm or Config.AutoFarmNearest then
-                statusText = "▷ Farming Mob"
-                local enemy = getNearestEnemy(Config.FarmRadius)
+                local searchRange = Config.AutoFarm and math.max(Config.FarmRadius, 2500) or Config.FarmRadius
+                local enemy = getNearestEnemy(searchRange)
                 if enemy then
                     local hrp = getHRP()
                     local ehrp = enemy:FindFirstChild("HumanoidRootPart")
                     if hrp and ehrp then
                         statusText = "▷ " .. enemy.Name
-                        if (ehrp.Position - hrp.Position).Magnitude > Config.AttackRange then
-                            safeTP(ehrp.Position)
-                        elseif Config.AutoAttack then
+                        -- Keep noclip active while hovering/farming so character doesn't get stuck
+                        local c = getChar()
+                        if c then
+                            for _, part in ipairs(c:GetDescendants()) do
+                                if part:IsA("BasePart") then part.CanCollide = false end
+                            end
+                        end
+                        bringNearbyMobs(enemy)
+                        local dist = (ehrp.Position - hrp.Position).Magnitude
+                        if dist > 22 then
+                            safeTP(ehrp.Position, 14)
+                        else
+                            zeroVelocity(hrp)
+                            hrp.CFrame = CFrame.new(ehrp.Position + Vector3.new(0, 14, 0))
+                        end
+                        if Config.AutoAttack and dist <= Config.AttackRange then
                             doAttack(enemy)
                         end
                     end
+                else
+                    statusText = "▷ No mob in range"
+                    stopTween()
                 end
+            else
+                stopTween()
             end
 
             if Config.KillAura then
@@ -2059,5 +2249,5 @@ if Config.HideOnScreenshot then
     end)
 end
 
-notify("Killua Hub v5.0", "Godspeed UI sẵn sàng • Bấm ⚡ FX trên góc để bật Chế độ máy yếu", C_CYAN)
-warn("[KILLUA HUB v5.0] Godspeed Edition Ready | RightCtrl/RightShift: Toggle | Delete: PANIC")
+notify("Killua Hub v5.1", "Godspeed UI sẵn sàng • Bấm ⚡ FX trên góc để bật Chế độ máy yếu", C_CYAN)
+warn("[KILLUA HUB v5.1] Godspeed Edition Ready | RightCtrl/RightShift: Toggle | Delete: PANIC")
